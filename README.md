@@ -151,6 +151,14 @@ provider 조회는 화면 수와 무관하게 한 번만 나갑니다. 브라우
 
 자세한 내용은 [docs/web-dashboard.md](docs/web-dashboard.md)를 보세요.
 
+### Stream Deck
+
+9999 포트에서 실행 중인 웹 대시보드의 Codex와 Claude Code 사용률을 Stream Deck 키에 표시할 수
+있습니다. 30초마다 사용률과 기간 경과 게이지를 갱신하며, 키를 누르면 대시보드가
+열립니다. Claude Code는 5시간, 전체 주간, Fable 주간 한도를 각각 별도 키에 표시합니다.
+DiskMeter의 9998 포트 API를 사용해 루트 디스크 사용률도 표시할 수 있습니다.
+설치 방법은 [integrations/streamdeck/README.md](integrations/streamdeck/README.md)를 보세요.
+
 ## 동작 방식
 
 ### Claude Code

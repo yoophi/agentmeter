@@ -1,0 +1,112 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.yoophi.agentmeter",
+  "Name": "AgentMeter",
+  "Description": "Codex, Claude Code and local disk usage from AgentMeter and DiskMeter.",
+  "Author": "yoophi",
+  "Version": "2026.10.1.0",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "7.6"
+  },
+  "OS": [
+    {
+      "Platform": "mac",
+      "MinimumVersion": "13"
+    }
+  ],
+  "Nodejs": {
+    "Version": "24"
+  },
+  "CodePath": "plugin.mjs",
+  "Icon": "images/plugin",
+  "Category": "AgentMeter",
+  "CategoryIcon": "images/action",
+  "Actions": [
+    {
+      "UUID": "com.yoophi.agentmeter.codex",
+      "Name": "Codex Usage",
+      "Tooltip": "Codex usage \u00b7 updates every 30 seconds \u00b7 press to open AgentMeter",
+      "Icon": "images/action",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "images/key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.yoophi.agentmeter.claude-5h",
+      "Name": "Claude Code 5h",
+      "Tooltip": "Claude Code 5h usage \u00b7 updates every 30 seconds \u00b7 press to open AgentMeter",
+      "Icon": "images/action",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "images/claude-key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.yoophi.agentmeter.claude-1w",
+      "Name": "Claude Code 1w",
+      "Tooltip": "Claude Code 1w usage \u00b7 updates every 30 seconds \u00b7 press to open AgentMeter",
+      "Icon": "images/action",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "images/claude-key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.yoophi.agentmeter.claude-fable-1w",
+      "Name": "Claude Code Fable 1w",
+      "Tooltip": "Claude Code Fable 1w usage \u00b7 updates every 30 seconds \u00b7 press to open AgentMeter",
+      "Icon": "images/action",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "images/claude-key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.yoophi.agentmeter.disk",
+      "Name": "DiskMeter Usage",
+      "Tooltip": "Root disk usage \u00b7 updates every 30 seconds \u00b7 press to open DiskMeter",
+      "Icon": "images/action",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "images/disk-key",
+          "ShowTitle": false
+        }
+      ]
+    }
+  ]
+}
