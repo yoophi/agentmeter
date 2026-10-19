@@ -1,5 +1,4 @@
 export const BASE_URL = 'http://127.0.0.1:9999';
-export const DISK_URL = 'http://127.0.0.1:9998';
 export const POLL_MS = 30_000;
 
 const escape = (text) => String(text).replace(/[&<>"']/g, c => ({
@@ -11,19 +10,9 @@ export const ACTIONS = {
   'com.yoophi.agentmeter.claude-5h': { provider: 'claude', heading: 'CLAUDE', label: '5H', matches: title => /session/i.test(title) },
   'com.yoophi.agentmeter.claude-1w': { provider: 'claude', heading: 'CLAUDE', label: '1W', matches: title => /week.*all models/i.test(title) },
   'com.yoophi.agentmeter.claude-fable-1w': { provider: 'claude', heading: 'CLAUDE', label: 'FABLE 1W', matches: title => /week.*fable/i.test(title) },
-  'com.yoophi.agentmeter.disk': { disk: true, baseUrl: DISK_URL, heading: 'DISK', label: 'ROOT /', brand: 'DISKMETER' },
 };
 
 export function readUsage(dashboard, spec) {
-  if (spec.disk) {
-    const disk = dashboard.panes?.find(p => p.path === '/');
-    if (!disk) throw new Error('NO DATA');
-    if (!Number.isFinite(disk.used_percent) || !Number.isFinite(disk.available) || disk.available < 0) {
-      throw new Error(disk.error ? 'FETCH ERROR' : 'BAD DATA');
-    }
-    return { error: disk.error, meters: [{ title: disk.display || '/', used_percent: disk.used_percent,
-      detail: `${(disk.available / 1e9).toFixed(1)} GB free` }] };
-  }
   const source = dashboard.panes?.find(p => p.name === spec.provider);
   if (!source) throw new Error(`NO ${spec.provider.toUpperCase()}`);
   const pane = spec.matches ? { ...source, meters: source.meters?.filter(m => spec.matches(m.title)) } : source;
@@ -49,7 +38,7 @@ function elapsedPercent(meter, now) {
   return Math.max(0, Math.min(100, (now / 1000 - start) / (end - start) * 100));
 }
 
-export function renderKey(pane, { error = '', now = Date.now(), heading = 'CODEX', label, brand = 'AGENTMETER' } = {}) {
+export function renderKey(pane, { error = '', now = Date.now(), heading = 'CODEX', label } = {}) {
   const meters = pane?.meters?.slice(0, 2) ?? [];
   const status = error || (pane?.error ? 'FETCH ERROR' : pane?.source === 'cache' ? 'CACHE' : '');
   const text = (x, y, size, value, color = '#eef3f8', anchor = 'middle') =>
@@ -59,7 +48,7 @@ export function renderKey(pane, { error = '', now = Date.now(), heading = 'CODEX
     const color = status ? '#a4aab5' : used >= 90 ? '#f47777' : used >= 70 ? '#edc56b' : '#67deb3';
     const single = meters.length === 1;
     const elapsed = elapsedPercent(meter, now);
-    if (single && brand === 'AGENTMETER') {
+    if (single) {
       const bar = (y, percent, fill, kind) => `<rect x="14" y="${y}" width="116" height="8" rx="4" fill="#2a3545"/>`
         + (percent === null ? '' : `<rect data-kind="${kind}" x="14" y="${y}" width="${116 * percent / 100}" height="8" rx="4" fill="${fill}"/>`);
       return text(14, 42, 15, label || windowLabel(meter), '#a4b4c7', 'start')
@@ -74,7 +63,7 @@ export function renderKey(pane, { error = '', now = Date.now(), heading = 'CODEX
       + `<rect data-kind="usage" x="14" y="${single ? 104 : y + 14}" width="${116 * used / 100}" height="7" rx="4" fill="${color}"/>`;
   }).join('');
   const empty = !meters.length ? text(72, 78, 17, status || 'CONNECTING', '#edc56b') : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><title>${escape(status || brand)}</title><rect width="144" height="144" rx="16" fill="#101923"/><g font-family="Arial,Helvetica,sans-serif" font-weight="600">${text(72, 23, 18, heading)}${meterSvg}${empty}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><title>${escape(status || 'AGENTMETER')}</title><rect width="144" height="144" rx="16" fill="#101923"/><g font-family="Arial,Helvetica,sans-serif" font-weight="600">${text(72, 23, 18, heading)}${meterSvg}${empty}</g></svg>`;
 }
 
 export function startPlugin(socket, registration, { fetchImpl = fetch, pollMs = POLL_MS } = {}) {
@@ -92,31 +81,25 @@ export function startPlugin(socket, registration, { fetchImpl = fetch, pollMs = 
   const refresh = async () => {
     if (pending || contexts.size === 0) return;
     pending = true;
-    const urls = new Set([...contexts.values()].map(state => state.spec.baseUrl || BASE_URL));
-    await Promise.all([...urls].map(async baseUrl => {
-      const states = () => [...contexts.values()].filter(state => (state.spec.baseUrl || BASE_URL) === baseUrl);
-      try {
-        const response = await fetchImpl(`${baseUrl}/api/dashboard`, {
-          signal: AbortSignal.timeout(5000), cache: 'no-store',
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const dashboard = await response.json();
-        for (const state of states()) {
-          try {
-            state.pane = readUsage(dashboard, state.spec);
-            state.error = '';
-          } catch (cause) {
-            state.error = ['NO CODEX', 'NO CLAUDE', 'NO DATA', 'FETCH ERROR', 'BAD DATA'].includes(cause.message) ? cause.message : 'BAD DATA';
-          }
+    try {
+      const response = await fetchImpl(`${BASE_URL}/api/dashboard`, {
+        signal: AbortSignal.timeout(5000), cache: 'no-store',
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const dashboard = await response.json();
+      for (const state of contexts.values()) {
+        try {
+          state.pane = readUsage(dashboard, state.spec);
+          state.error = '';
+        } catch (cause) {
+          state.error = ['NO CODEX', 'NO CLAUDE', 'NO DATA', 'FETCH ERROR', 'BAD DATA'].includes(cause.message) ? cause.message : 'BAD DATA';
         }
-      } catch (cause) {
-        for (const state of states()) state.error = 'OFFLINE';
       }
-    }));
+    } catch {
+      for (const state of contexts.values()) state.error = 'OFFLINE';
+    }
     pending = false;
     paint();
-    // A key for another server may appear while the first request is in flight.
-    if ([...contexts.values()].some(state => !state.pane && !state.error)) void refresh();
   };
   socket.addEventListener('open', () => send(registration));
   socket.addEventListener('message', event => {
@@ -131,7 +114,7 @@ export function startPlugin(socket, registration, { fetchImpl = fetch, pollMs = 
     } else if (message.event === 'willDisappear') {
       contexts.delete(message.context);
     } else if (message.event === 'keyUp') {
-      send({ event: 'openUrl', payload: { url: contexts.get(message.context)?.spec.baseUrl || BASE_URL } });
+      send({ event: 'openUrl', payload: { url: BASE_URL } });
       void refresh();
     } else if (message.event === 'systemDidWakeUp') {
       void refresh();

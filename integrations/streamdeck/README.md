@@ -1,6 +1,6 @@
 # AgentMeter → Stream Deck
 
-로컬 AgentMeter의 Codex·Claude Code 소진율과 DiskMeter의 디스크 사용률을 표시하는 macOS 키 플러그인입니다.
+로컬 AgentMeter의 Codex·Claude Code 소진율을 표시하는 macOS 키 플러그인입니다.
 Stream Deck 7.6 이상이 필요하며, 앱에 포함된 Node.js 24를 사용합니다.
 추가 npm 의존성이나 OpenAI 인증 설정이 없습니다.
 
@@ -17,11 +17,7 @@ USED·TIME 라벨과 바 옆의 비율 숫자는 표시하지 않습니다. 기�
 Claude Code는 **Claude Code 5h**, **Claude Code 1w**(전체 모델),
 **Claude Code Fable 1w**의 세 액션을 제공합니다. 여러 키를 배치해도 API 조회는 공유합니다.
 
-**DiskMeter Usage**는 `http://127.0.0.1:9998/api/dashboard`의 루트 디스크(`/`)
-사용률을 30초마다 표시합니다. 누르면 9998 포트의 DiskMeter 대시보드를 엽니다.
-AgentMeter와 DiskMeter의 연결 실패는 각각 따로 처리합니다.
-
-차트 아래의 텍스트는 모두 숨깁니다. 남은 시간, 여유 용량, 브랜드, 오류 문구를
+차트 아래의 텍스트는 모두 숨깁니다. 남은 시간, 브랜드, 오류 문구를
 하단에 표시하지 않습니다. 조회 실패나 캐시 응답에서는 마지막 사용률을 회색으로
 표시합니다. 데이터가 전혀 없으면 중앙에 `OFFLINE`, `NO DATA` 등의 상태를 표시합니다.
 표시값의 갱신 시점은 서버의 수집 주기를 따르며, 플러그인은 추가 provider 조회를 요청하지 않습니다.
@@ -36,7 +32,7 @@ npx --yes @elgato/cli restart com.yoophi.agentmeter
 ```
 
 앱에서 새 플러그인을 인식하지 못하면 Stream Deck 앱을 한 번 재실행합니다.
-오른쪽 **AgentMeter**의 **Codex Usage**, Claude Code 액션 또는 **DiskMeter Usage**를 빈 키로 드래그합니다.
+오른쪽 **AgentMeter**의 **Codex Usage** 또는 Claude Code 액션를 빈 키로 드래그합니다.
 
 ## 검증
 

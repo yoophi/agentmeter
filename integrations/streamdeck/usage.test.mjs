@@ -16,63 +16,6 @@ const pane = {
   meters: [{ title: 'Current week (all models)', used_percent: 4, window: { started_at: 1792290289, resets_at: 1792895089 } }],
 };
 
-test('DiskMeter shows root usage; separate servers fail and recover independently', async () => {
-  const spec = ACTIONS['com.yoophi.agentmeter.disk'];
-  const dashboard = { panes: [{ path: '/external', used_percent: 10, available: 1e12 },
-    { path: '/', display: '/', used_percent: 91.08, available: 44.1e9, error: null }] };
-  const svg = renderKey(readUsage(dashboard, spec), spec);
-  assert.match(svg, /DISKMETER/);
-  assertBar(svg, 91.08);
-  assert.doesNotMatch(svg, /44.1 GB free/);
-  assert.match(svg, /#f47777/);
-  assert.doesNotMatch(svg, /Reset/);
-  assert.throws(() => readUsage({ panes: [] }, spec), /NO DATA/);
-  assert.throws(() => readUsage({ panes: [{ path: '/', used_percent: null, available: 0 }] }, spec), /BAD DATA/);
-  class Socket extends EventTarget {
-    readyState = 1;
-    images = new Map();
-    urls = [];
-    send(data) {
-      const m = JSON.parse(data);
-      if (m.event === 'setImage') this.images.set(m.context, Buffer.from(m.payload.image.split(',')[1], 'base64').toString());
-      if (m.event === 'openUrl') this.urls.push(m.payload.url);
-    }
-    message(m) { this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(m) })); }
-  }
-  const socket = new Socket();
-  let diskOffline = false;
-  let agentOffline = false;
-  const plugin = startPlugin(socket, {}, { fetchImpl: async url => {
-    if (url === 'http://127.0.0.1:9998/api/dashboard') {
-      if (diskOffline) throw new Error('disk offline');
-      return { ok: true, json: async () => dashboard };
-    }
-    assert.equal(url, 'http://127.0.0.1:9999/api/dashboard');
-    if (agentOffline) throw new Error('agent offline');
-    return { ok: true, json: async () => ({ panes: [pane] }) };
-  } });
-  try {
-    socket.message({ event: 'willAppear', action: 'com.yoophi.agentmeter.disk', context: 'disk' });
-    socket.message({ event: 'willAppear', action: 'com.yoophi.agentmeter.codex', context: 'codex' });
-    await setImmediate();
-    await plugin.refresh();
-    assertBar(socket.images.get('disk'), 91.08);
-    assertBar(socket.images.get('codex'), 4);
-    diskOffline = true;
-    await plugin.refresh();
-    assert.match(socket.images.get('disk'), /OFFLINE/);
-    assert.doesNotMatch(socket.images.get('codex'), /OFFLINE/);
-    diskOffline = false;
-    agentOffline = true;
-    await plugin.refresh();
-    assert.doesNotMatch(socket.images.get('disk'), /OFFLINE/);
-    assert.match(socket.images.get('codex'), /OFFLINE/);
-    socket.message({ event: 'keyUp', context: 'disk' });
-    assert.equal(socket.urls.at(-1), 'http://127.0.0.1:9998');
-    await setImmediate();
-  } finally { plugin.stop(); }
-});
-
 test('Claude windows stay distinct across ordering, missing Fable, and another provider', async () => {
   const claude = { name: 'claude', source: 'live', error: null, meters: [
     { title: 'Current week (Fable)', used_percent: 99 },
@@ -106,7 +49,7 @@ test('Claude windows stay distinct across ordering, missing Fable, and another p
     return { ok: true, json: async () => dashboard };
   } });
   try {
-    for (const [action, spec] of Object.entries(ACTIONS)) if (!spec.disk) socket.appear(action, action);
+    for (const action of Object.keys(ACTIONS)) socket.appear(action, action);
     await setImmediate();
     assert.equal(calls, 1);
     assertBar(socket.images.get('com.yoophi.agentmeter.codex'), 4);

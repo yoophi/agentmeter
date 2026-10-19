@@ -2,7 +2,7 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "UUID": "com.yoophi.agentmeter",
   "Name": "AgentMeter",
-  "Description": "Codex, Claude Code and local disk usage from AgentMeter and DiskMeter.",
+  "Description": "Codex and Claude Code usage from your local AgentMeter dashboard.",
   "Author": "yoophi",
   "Version": "2026.10.1.0",
   "SDKVersion": 2,
@@ -87,23 +87,6 @@
       "States": [
         {
           "Image": "images/claude-key",
-          "ShowTitle": false
-        }
-      ]
-    },
-    {
-      "UUID": "com.yoophi.agentmeter.disk",
-      "Name": "DiskMeter Usage",
-      "Tooltip": "Root disk usage \u00b7 updates every 30 seconds \u00b7 press to open DiskMeter",
-      "Icon": "images/action",
-      "Controllers": [
-        "Keypad"
-      ],
-      "UserTitleEnabled": false,
-      "SupportedInMultiActions": false,
-      "States": [
-        {
-          "Image": "images/disk-key",
           "ShowTitle": false
         }
       ]
