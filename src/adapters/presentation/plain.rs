@@ -8,11 +8,9 @@ use super::{BOLD, DIM, MUTED, RESET, ansi_for};
 use crate::application::AgentResult;
 use crate::domain::usage::{Severity, UsageSnapshot};
 
-const GAUGE_MIN: usize = 20;
 const GAUGE_MAX: usize = 48;
-/// 게이지 우측 라벨(`100% used`)이 들어갈 자리 + 오른쪽 여백.
-/// 게이지가 터미널 경계에 붙으면 답답하다.
-const SUFFIX_ROOM: usize = 14 + RIGHT_MARGIN;
+/// 게이지 앞 들여쓰기와 라벨 앞 간격.
+const GAUGE_SPACING: usize = 4;
 
 /// 화면 오른쪽 여백.
 const RIGHT_MARGIN: usize = 2;
@@ -46,9 +44,15 @@ fn render_at(
 }
 
 fn render_projected(meters: &[Meter], origin: &str, color: bool, width: usize) -> String {
+    let label_width = meters
+        .iter()
+        .flat_map(|meter| std::iter::once(&meter.usage).chain(meter.time.as_ref()))
+        .map(|bar| display_width(&bar.label))
+        .max()
+        .unwrap_or(0);
     let gauge_width = width
-        .saturating_sub(SUFFIX_ROOM)
-        .clamp(GAUGE_MIN, GAUGE_MAX);
+        .saturating_sub(label_width + GAUGE_SPACING + RIGHT_MARGIN)
+        .clamp(1, GAUGE_MAX);
 
     let mut out = String::new();
     for (i, m) in meters.iter().enumerate() {
@@ -112,9 +116,9 @@ fn render_bar(bar: &Bar, color: bool, gauge_width: usize) -> String {
     s
 }
 
-/// 구획을 좌우로 나란히 붙이는 데 필요한 최소 폭.
+/// 여러 열로 배치할 때 구획 하나에 필요한 최소 폭.
 /// 이보다 좁으면 게이지가 쓸모없이 짧아지므로 세로로 쌓는다.
-const SIDE_BY_SIDE_MIN: usize = 100;
+const MIN_COLUMN_WIDTH: usize = 49;
 
 /// 구획 사이 여백.
 const PANE_GAP: usize = 2;
@@ -129,32 +133,37 @@ pub(crate) fn render_panes(
     color: bool,
     width: usize,
 ) -> String {
-    let blocks: Vec<String> = panes
-        .iter()
-        .map(|p| {
-            let per = if side_by_side(panes.len(), width) {
-                column_width(panes.len(), width)
-            } else {
-                width
-            };
-            render_pane(p, timezone, color, per)
-        })
-        .collect();
-
-    if side_by_side(panes.len(), width) {
-        join_columns(&blocks, column_width(panes.len(), width))
-    } else {
-        blocks.join("\n")
+    if panes.is_empty() {
+        return String::new();
     }
-}
+    let columns =
+        (width.saturating_add(PANE_GAP) / (MIN_COLUMN_WIDTH + PANE_GAP)).clamp(1, panes.len());
+    let column_width = (width - PANE_GAP * (columns - 1)) / columns;
 
-fn side_by_side(count: usize, width: usize) -> bool {
-    count > 1 && width >= SIDE_BY_SIDE_MIN
-}
-
-fn column_width(count: usize, width: usize) -> usize {
-    let gaps = PANE_GAP * (count - 1);
-    width.saturating_sub(gaps) / count
+    panes
+        .chunks(columns)
+        .map(|row| {
+            let render_row = |width| {
+                row.iter()
+                    .map(|pane| render_pane(pane, timezone, color, width))
+                    .collect::<Vec<_>>()
+            };
+            if row.len() == 1 {
+                return render_pane(&row[0], timezone, color, width);
+            }
+            let blocks = render_row(column_width);
+            // 긴 오류·할당량 설명은 전체 폭으로 출력해 이웃 열을 밀어내지 않는다.
+            if blocks
+                .iter()
+                .flat_map(|block| block.lines())
+                .any(|line| display_width(line) > column_width)
+            {
+                return render_row(width).join("\n");
+            }
+            join_columns(&blocks, column_width)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn render_pane(pane: &AgentResult, timezone: &str, color: bool, width: usize) -> String {
@@ -382,6 +391,34 @@ mod tests {
             head.find("[Claude Code]") < head.find("[Codex]"),
             "설정 순서대로 왼쪽부터"
         );
+    }
+
+    #[test]
+    fn four_panes_fit_two_columns_at_100_cells() {
+        let panes: Vec<_> = ["claude", "codex", "glm", "kiro"]
+            .into_iter()
+            .map(|name| AgentResult {
+                agent: agent(name),
+                result: Ok(snap(0.5, false)),
+            })
+            .collect();
+        for color in [false, true] {
+            let out = render_panes(&panes, TZ, color, 100);
+            let headers: Vec<_> = out
+                .lines()
+                .filter(|line| line.contains("[Claude Code]") || line.contains("[glm]"))
+                .collect();
+            assert_eq!(headers.len(), 2);
+            assert!(headers[0].contains("[Codex]"));
+            assert!(headers[1].contains("[kiro]"));
+            assert!(out.lines().all(|line| display_width(line) <= 100));
+        }
+    }
+
+    #[test]
+    fn long_time_label_fits_beside_gauge() {
+        let out = render_projected(&[meter_with_time(0.7, 0.4)], "live", true, 49);
+        assert!(out.lines().all(|line| display_width(line) <= 49));
     }
 
     /// 좁은 화면에서는 세로로 쌓는다 — 게이지가 쓸모없이 짧아지는 것보다 낫다.
