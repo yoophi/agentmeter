@@ -3,6 +3,12 @@ name: Publish Homebrew formula
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published release version to retry
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -11,24 +17,28 @@ jobs:
   publish:
     if: ${{ !github.event.release.prerelease }}
     runs-on: macos-latest
+    env:
+      RELEASE_VERSION: ${{ github.event.release.tag_name || inputs.version }}
     steps:
+      - name: Confirm the requested stable release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease)')" = false
       - name: Check out the released source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event.release.tag_name }}
+          ref: refs/tags/${{ env.RELEASE_VERSION }}
 
       - name: Validate the release version
-        env:
-          RELEASE_VERSION: ${{ github.event.release.tag_name }}
         run: |
           package_version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)"
           test "$package_version" = "$RELEASE_VERSION"
 
       - name: Calculate the source archive checksum
         id: archive
-        env:
-          RELEASE_VERSION: ${{ github.event.release.tag_name }}
         run: |
           archive_url="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${RELEASE_VERSION}.tar.gz"
           curl --retry 5 --retry-all-errors --fail --silent --show-error --location \
@@ -37,10 +47,10 @@ jobs:
 
       - name: Update and verify the formula
         env:
-          RELEASE_VERSION: ${{ github.event.release.tag_name }}
           SOURCE_SHA256: ${{ steps.archive.outputs.sha256 }}
         run: |
           brew tap yoophi/tap
+          brew trust --formula yoophi/tap/agentmeter
           formula="$(brew --repository yoophi/tap)/Formula/agentmeter.rb"
           ruby - "$formula" "$RELEASE_VERSION" "$SOURCE_SHA256" <<'RUBY'
           path, version, sha256 = ARGV
@@ -67,8 +77,6 @@ jobs:
           ssh-keyscan github.com >> "$HOME/.ssh/known_hosts"
 
       - name: Publish the tap formula
-        env:
-          RELEASE_VERSION: ${{ github.event.release.tag_name }}
         run: |
           tap_repository="$(brew --repository yoophi/tap)"
           git -C "$tap_repository" config user.name "github-actions[bot]"
