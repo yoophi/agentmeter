@@ -84,6 +84,23 @@ agents = ["claude", "codex", "glm", "kiro"]
 
 순서가 화면 순서입니다. 파일이 없으면 등록된 에이전트를 모두 보여줍니다.
 모르는 이름을 넣으면 **저장하기 전에** 거절합니다.
+
+#### Codex 계정 추가
+
+`CODEX_HOME` 이 다른 Codex 계정(예: 셸 함수 `codex-personal` 로 쓰는 개인 계정)은
+`[[codex_accounts]]` 로 추가합니다. 계정마다 provider 가 하나 생기고, `agents` 에 넣어야 보입니다.
+
+```toml
+agents = ["claude", "codex", "codex-personal"]
+
+[[codex_accounts]]
+name = "codex-personal"        # a-z, 0-9, - 만. 기본 provider 이름과 겹치면 안 됩니다
+display = "Codex (personal)"   # 화면 제목. 생략하면 name
+home = "~/.codex-personal"     # 이 계정의 CODEX_HOME
+```
+
+`agentmeter config set agents=…` 로 저장해도 `[[codex_accounts]]` 는 남습니다.
+`home` 폴더가 없으면 그 계정에 로그인 안내를 보여줍니다.
 `--agent claude`, `--agent codex`, `--agent glm` 또는 `--agent kiro`를 지정하면 설정 파일을 읽지 않고 이번 실행에만
 해당 에이전트를 표시합니다. 설정 파일의 `agents` 값은 변경하지 않습니다.
 
@@ -185,6 +202,7 @@ provider 조회는 화면 수와 무관하게 한 번만 나갑니다. 브라우
 `codex app-server` 를 자식 프로세스로 띄우고 `account/rateLimits/read` 를 호출합니다.
 HTTP 엔드포인트를 직접 두드리지 않으므로 토큰 관리·갱신은 전부 Codex 가 처리합니다.
 `CODEX_BIN` 으로 실행 파일 경로를 바꿀 수 있습니다.
+`[[codex_accounts]]` 계정은 같은 방식으로 조회하되 `CODEX_HOME` 만 그 계정의 `home` 으로 바꿔 띄웁니다.
 
 프로토콜과 응답 타입은 Codex 가 스스로 내보내는 스키마를 따릅니다:
 
