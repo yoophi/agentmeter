@@ -3,23 +3,44 @@
 //! `account/rateLimits/read` 는 호출 제한이 없고 app-server 가 값을 들고 있어
 //! 매번 직접 조회해도 무리가 없다. 그래서 Claude provider와 달리 캐시 계층이 없다.
 
+use std::path::{Path, PathBuf};
+
 use super::{client, model};
 use crate::application::FetchError;
 use crate::application::{FetchPolicy, UsageSource};
 use crate::domain::usage::UsageSnapshot;
 
 /// Codex app-server를 사용하는 `UsageSource` 어댑터.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct CodexUsageSource;
+///
+/// `home` 이 없으면 부모 환경의 `CODEX_HOME`(기본 `~/.codex`)을 그대로 쓴다.
+#[derive(Debug, Default, Clone)]
+pub struct CodexUsageSource {
+    home: Option<PathBuf>,
+}
 
-impl UsageSource for CodexUsageSource {
-    fn fetch(&self, _policy: FetchPolicy) -> Result<UsageSnapshot, FetchError> {
-        fetch()
+impl CodexUsageSource {
+    /// 설정의 `[[codex_accounts]]` 처럼 `CODEX_HOME` 이 다른 계정용.
+    pub fn with_home(home: PathBuf) -> Self {
+        Self { home: Some(home) }
     }
 }
 
-pub fn fetch() -> Result<UsageSnapshot, FetchError> {
-    client::fetch().map(|response| {
+impl UsageSource for CodexUsageSource {
+    fn fetch(&self, _policy: FetchPolicy) -> Result<UsageSnapshot, FetchError> {
+        fetch(self.home.as_deref())
+    }
+}
+
+pub fn fetch(home: Option<&Path>) -> Result<UsageSnapshot, FetchError> {
+    // 없는 폴더를 넘기면 app-server 가 빈 CODEX_HOME 을 만들고 로그인 안 된 상태로 답한다
+    if let Some(home) = home.filter(|home| !home.is_dir()) {
+        return Err(FetchError::Unauthorized(format!(
+            "{} does not exist. sign in with `CODEX_HOME={} codex login`",
+            home.display(),
+            home.display()
+        )));
+    }
+    client::fetch(home).map(|response| {
         let mut snapshot = UsageSnapshot::live(model::to_limits(&response), chrono::Local::now());
         snapshot.reset_credits = response
             .rate_limit_reset_credits
@@ -59,6 +80,7 @@ mod tests {
                 &bin,
                 r##"#!/bin/bash
 echo $$ > "$CODEX_TEST_PID"
+printf '%s' "${CODEX_HOME-unset}" > "$CODEX_TEST_PID.home"
 case "$CODEX_TEST_MODE" in
   success)
     IFS= read -r init
@@ -143,7 +165,9 @@ exec sleep 5
         let fake = FakeCodex::install();
         set_mode("success");
 
-        let snapshot = CodexUsageSource.fetch(FetchPolicy::Fresh).unwrap();
+        let snapshot = CodexUsageSource::default()
+            .fetch(FetchPolicy::Fresh)
+            .unwrap();
         assert_eq!(snapshot.limits[0].used_percent, 50.0);
         assert_eq!(
             snapshot.limits[0].window_duration,
@@ -165,7 +189,9 @@ exec sleep 5
         let _fake = FakeCodex::install();
         set_mode("exit");
 
-        let error = CodexUsageSource.fetch(FetchPolicy::Fresh).unwrap_err();
+        let error = CodexUsageSource::default()
+            .fetch(FetchPolicy::Fresh)
+            .unwrap_err();
         assert!(error.to_string().contains("exited before finishing"));
     }
 
@@ -175,7 +201,9 @@ exec sleep 5
         let fake = FakeCodex::install();
         set_mode("timeout");
 
-        let error = CodexUsageSource.fetch(FetchPolicy::Fresh).unwrap_err();
+        let error = CodexUsageSource::default()
+            .fetch(FetchPolicy::Fresh)
+            .unwrap_err();
         assert!(error.to_string().contains("did not answer within"));
         assert!(!process_exists(&fake.pid()));
     }
@@ -188,9 +216,53 @@ exec sleep 5
             ("invalid_init", "has no result"),
         ] {
             set_mode(mode);
-            let error = CodexUsageSource.fetch(FetchPolicy::Fresh).unwrap_err();
+            let error = CodexUsageSource::default()
+                .fetch(FetchPolicy::Fresh)
+                .unwrap_err();
             assert!(error.to_string().contains(message), "{error}");
             assert!(!process_exists(&fake.pid()));
         }
+    }
+
+    #[test]
+    fn usage_source_passes_its_home_as_codex_home() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let fake = FakeCodex::install();
+        set_mode("success");
+        let home = fake.root.join("personal");
+        std::fs::create_dir_all(&home).unwrap();
+
+        CodexUsageSource::with_home(home.clone())
+            .fetch(FetchPolicy::Fresh)
+            .unwrap();
+        let seen = std::fs::read_to_string(fake.pid_file.with_extension("home")).unwrap();
+        assert_eq!(seen, home.display().to_string());
+    }
+
+    #[test]
+    fn usage_source_without_home_keeps_the_inherited_environment() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let fake = FakeCodex::install();
+        set_mode("success");
+        let inherited = std::env::var("CODEX_HOME").unwrap_or_else(|_| "unset".into());
+
+        CodexUsageSource::default()
+            .fetch(FetchPolicy::Fresh)
+            .unwrap();
+        let seen = std::fs::read_to_string(fake.pid_file.with_extension("home")).unwrap();
+        assert_eq!(seen, inherited);
+    }
+
+    #[test]
+    fn missing_home_is_reported_without_starting_codex() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let fake = FakeCodex::install();
+        set_mode("success");
+
+        let error = CodexUsageSource::with_home(fake.root.join("missing"))
+            .fetch(FetchPolicy::Fresh)
+            .unwrap_err();
+        assert!(matches!(error, FetchError::Unauthorized(_)), "{error}");
+        assert!(!fake.pid_file.exists(), "codex must not start");
     }
 }

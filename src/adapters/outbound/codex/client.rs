@@ -8,6 +8,7 @@
 //! `ClientRequest` 정의를 따른다. 줄 단위 JSON 이고 `jsonrpc` 필드는 없다.
 
 use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -30,8 +31,9 @@ fn codex_bin() -> String {
     std::env::var("CODEX_BIN").unwrap_or_else(|_| "codex".to_string())
 }
 
-pub fn fetch() -> Result<RateLimitsResponse, FetchError> {
-    let mut child = spawn().map_err(FetchError::Other)?;
+/// `home` 이 있으면 그 폴더를 `CODEX_HOME` 으로 넘겨 다른 계정의 한도를 조회한다.
+pub fn fetch(home: Option<&Path>) -> Result<RateLimitsResponse, FetchError> {
+    let mut child = spawn(home).map_err(FetchError::Other)?;
     let result = talk(&mut child);
     // 성공하든 실패하든 자식 프로세스를 남기지 않는다
     let _ = child.kill();
@@ -39,9 +41,13 @@ pub fn fetch() -> Result<RateLimitsResponse, FetchError> {
     result
 }
 
-fn spawn() -> anyhow::Result<Child> {
+fn spawn(home: Option<&Path>) -> anyhow::Result<Child> {
     let bin = codex_bin();
-    Command::new(&bin)
+    let mut command = Command::new(&bin);
+    if let Some(home) = home {
+        command.env("CODEX_HOME", home);
+    }
+    command
         .arg("app-server")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
