@@ -20,3 +20,7 @@
   `2026.8.2-2879224` or `2026.8.2-2879224-dirty`.
 - Sources without a git repository (a published crate, a release tarball) keep
   the bare CalVer version.
+
+## Cargo
+
+- Run Cargo through cargo gc: `cargo gc build`, `cargo gc test`, `cargo gc clippy`, and so on.

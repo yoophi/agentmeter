@@ -385,9 +385,11 @@ domain, port, adapter, composition root는 crate-private로 유지합니다. 자
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+cargo gc clippy --all-targets -- -D warnings
+cargo gc test
 ```
+
+`cargo gc` 는 Cargo 명령을 그대로 실행한 뒤 현재 `Cargo.lock`/툴체인이 더 이상 쓰지 않는 빌드 산출물을 정리해 `target/` 크기를 줄입니다. [cargo-gc](https://github.com/leostera/cargo-gc)는 `brew tap leostera/cargo-gc https://github.com/leostera/cargo-gc && brew install leostera/cargo-gc/cargo-gc` 또는 `cargo install cargo-gc --locked` 로 설치합니다.
 
 ### 새 provider 추가 체크리스트
 
@@ -430,6 +432,6 @@ cargo install --path .
 ## 빌드
 
 ```bash
-cargo build --release
-cargo test
+cargo gc build --release
+cargo gc test
 ```
