@@ -41,6 +41,16 @@
       ]
     },
     {
+      "UUID": "com.yoophi.agentmeter.codex-personal-1w",
+      "Name": "CODEX / P",
+      "Tooltip": "Personal Codex weekly usage (all models)",
+      "Icon": "images/action",
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [{ "Image": "images/codex-personal-key", "ShowTitle": false }]
+    },
+    {
       "UUID": "com.yoophi.agentmeter.claude-5h",
       "Name": "Claude Code 5h",
       "Tooltip": "Claude Code 5h usage \u00b7 updates every 30 seconds \u00b7 press to open AgentMeter",

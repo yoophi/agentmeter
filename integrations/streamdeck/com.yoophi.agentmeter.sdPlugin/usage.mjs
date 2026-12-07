@@ -5,16 +5,19 @@ const escape = (text) => String(text).replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;',
 })[c]);
 
+const weeklyAllModels = title => /week.*all models/i.test(title);
+
 export const ACTIONS = {
   'com.yoophi.agentmeter.codex': { provider: 'codex', heading: 'CODEX' },
+  'com.yoophi.agentmeter.codex-personal-1w': { provider: 'codex-personal', heading: 'CODEX / P', label: '1W', matches: weeklyAllModels },
   'com.yoophi.agentmeter.claude-5h': { provider: 'claude', heading: 'CLAUDE', label: '5H', matches: title => /session/i.test(title) },
-  'com.yoophi.agentmeter.claude-1w': { provider: 'claude', heading: 'CLAUDE', label: '1W', matches: title => /week.*all models/i.test(title) },
+  'com.yoophi.agentmeter.claude-1w': { provider: 'claude', heading: 'CLAUDE', label: '1W', matches: weeklyAllModels },
   'com.yoophi.agentmeter.claude-fable-1w': { provider: 'claude', heading: 'CLAUDE', label: 'FABLE 1W', matches: title => /week.*fable/i.test(title) },
 };
 
 export function readUsage(dashboard, spec) {
   const source = dashboard.panes?.find(p => p.name === spec.provider);
-  if (!source) throw new Error(`NO ${spec.provider.toUpperCase()}`);
+  if (!source) throw new Error(`NO ${spec.heading.toUpperCase()}`);
   const pane = spec.matches ? { ...source, meters: source.meters?.filter(m => spec.matches(m.title)) } : source;
   if (!pane.meters?.length) throw new Error(pane.error ? 'FETCH ERROR' : 'NO DATA');
   if (pane.meters.some(m => typeof m.used_percent !== 'number' || !Number.isFinite(m.used_percent))) {
@@ -92,7 +95,7 @@ export function startPlugin(socket, registration, { fetchImpl = fetch, pollMs = 
           state.pane = readUsage(dashboard, state.spec);
           state.error = '';
         } catch (cause) {
-          state.error = ['NO CODEX', 'NO CLAUDE', 'NO DATA', 'FETCH ERROR', 'BAD DATA'].includes(cause.message) ? cause.message : 'BAD DATA';
+          state.error = ['NO CODEX', 'NO CODEX / P', 'NO CLAUDE', 'NO DATA', 'FETCH ERROR', 'BAD DATA'].includes(cause.message) ? cause.message : 'BAD DATA';
         }
       }
     } catch {

@@ -16,6 +16,23 @@ const pane = {
   meters: [{ title: 'Current week (all models)', used_percent: 4, window: { started_at: 1792290289, resets_at: 1792895089 } }],
 };
 
+test('CODEX / P selects only the personal all-model weekly meter', () => {
+  const spec = ACTIONS['com.yoophi.agentmeter.codex-personal-1w'];
+  const personal = { ...pane, name: 'codex-personal', meters: [
+    { title: 'Current session', used_percent: 53 },
+    { title: 'Current week (Spark)', used_percent: 98 },
+    { title: 'Current week (all models)', used_percent: 17 },
+  ] };
+  const dashboard = { panes: [pane, personal] };
+  const svg = renderKey(readUsage(dashboard, spec), spec);
+  assert.match(svg, />CODEX \/ P</);
+  assert.match(svg, />17%</);
+  assertBar(svg, 17);
+  personal.meters.pop();
+  assert.throws(() => readUsage(dashboard, spec), /NO DATA/);
+  assert.throws(() => readUsage({ panes: [pane] }, spec), /NO CODEX \/ P/);
+});
+
 test('Claude windows stay distinct across ordering, missing Fable, and another provider', async () => {
   const claude = { name: 'claude', source: 'live', error: null, meters: [
     { title: 'Current week (Fable)', used_percent: 99 },
