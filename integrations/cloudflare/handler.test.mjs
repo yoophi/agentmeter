@@ -63,6 +63,16 @@ test('each credential opens only its own direction', async () => {
   for (const headers of [{}, reader]) assert.equal((await put(env, '{"panes":[]}', headers)).status, 401);
 });
 
+test('the reader gets in however the phone mangles the login', async () => {
+  const env = fakeEnv();
+  for (const login of ['Agentmeter:read', 'agentmeter :read ', 'agentmeter:read\n', ':read']) {
+    assert.equal((await call(env, '/', { headers: { Authorization: `Basic ${btoa(login)}` } })).status, 200, login);
+  }
+  for (const header of ['Basic', 'Basic !!', `Basic ${btoa('read')}`, `Basic ${btoa('agentmeter:')}`, `Basic ${btoa('agentmeter:Read')}`, 'Bearer read']) {
+    assert.equal((await call(env, '/', { headers: { Authorization: header } })).status, 401, header);
+  }
+});
+
 test('unset secrets keep the door closed', async () => {
   const env = { ...fakeEnv(), WRITE_TOKEN: undefined, READ_PASSWORD: undefined };
   assert.equal((await put(env, '{"panes":[]}', { Authorization: 'Bearer undefined' })).status, 401);
