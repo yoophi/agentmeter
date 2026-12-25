@@ -8,10 +8,13 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{Result, bail};
+use chrono::Local;
 use clap::{Args, Parser, Subcommand};
 
 use super::cli::{self, Cli};
 use super::web;
+use crate::adapters::outbound::config::Relay;
+use crate::adapters::outbound::relay;
 use crate::adapters::presentation::{self, plain};
 use crate::application::{
     AgentResult, FetchError, FetchPolicy, HistoryRepository, LiveSession, UsageApplication,
@@ -21,6 +24,8 @@ use crate::domain::usage::UsageSnapshot;
 use crate::local_timezone;
 
 const MULTI_PROG: &str = "agentmeter";
+/// Worker 무료 한도(하루 10만 요청)에 맞춘 전송 주기.
+const RELAY_INTERVAL: Duration = Duration::from_secs(60);
 const MULTI_ABOUT: &str = "Show the usage limits of your configured agents on one screen";
 
 #[derive(Debug, Parser)]
@@ -161,6 +166,9 @@ fn web_command(arguments: WebArgs, runtime: Runtime, names: Vec<String>) -> Resu
         host: arguments.host,
         quiet: with_screen,
     })?;
+    if let Some(relay) = runtime.relay {
+        spawn_relay(&session, timezone.clone(), relay, with_screen);
+    }
     let address = format!("http://{}", server.address());
 
     if with_screen {
@@ -178,6 +186,36 @@ fn spawn_refresh_loop(session: &Arc<LiveSession>, interval_secs: u64) {
     let session = Arc::clone(session);
     let interval = Duration::from_secs(interval_secs);
     thread::spawn(move || session.run_refresh_loop(interval));
+}
+
+/// 로컬 화면과 별개로 최신값을 원격 relay 에 보낸다. 실패하면 다음 주기에 다시 보낸다.
+fn spawn_relay(session: &Arc<LiveSession>, timezone: String, relay: Relay, quiet: bool) {
+    let session = Arc::clone(session);
+    thread::spawn(move || {
+        // 첫 조회 전의 빈 화면으로 원격의 마지막 값을 덮어쓰지 않는다.
+        while session.read().next_refresh_at.is_none() {
+            thread::sleep(Duration::from_secs(1));
+        }
+        loop {
+            let dashboard = presentation::web::project(
+                &session.read().watch,
+                &timezone,
+                Local::now(),
+                None,
+                false,
+            )
+            .without_charts();
+            let sent = serde_json::to_string(&dashboard)
+                .map_err(anyhow::Error::from)
+                .and_then(|body| relay::publish(&relay, &body));
+            if let Err(error) = sent
+                && !quiet
+            {
+                eprintln!("{MULTI_PROG} relay: {error:#}");
+            }
+            thread::sleep(RELAY_INTERVAL);
+        }
+    });
 }
 
 fn finish(

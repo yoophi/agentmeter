@@ -169,6 +169,14 @@ provider 조회는 화면 수와 무관하게 한 번만 나갑니다. 브라우
 
 자세한 내용은 [docs/web-dashboard.md](docs/web-dashboard.md)를 보세요.
 
+### 폰이나 다른 네트워크에서 보기
+
+설정 파일에 `[relay]`를 넣으면 `agentmeter web`이 60초마다 최신 사용량을 본인 Cloudflare Worker로 보냅니다.
+폰에서는 Worker 주소를 브라우저로 열어 봅니다. 집과 회사 Mac에 서로 다른 `name`을 주면 한 화면에 나뉘어 보입니다.
+Worker 요청은 Mac 두 대와 폰 한 대 기준으로 무료 한도의 약 6%를 씁니다.
+제공자 토큰과 이력 차트는 보내지 않으며, 설정이 없으면 아무것도 보내지 않습니다.
+설치 방법은 [integrations/cloudflare/README.md](integrations/cloudflare/README.md)를 보세요.
+
 ### Stream Deck
 
 `agentmeter web --port 9999`로 실행한 대시보드의 사용률을 Stream Deck 키에 표시할 수 있습니다.
@@ -283,6 +291,7 @@ Codex는 `rateLimitsByLimitId`에 추가된 버킷을 같은 방식으로 조회
 ## 문서
 
 - [docs/architecture.md](docs/architecture.md) — 계층 경계, 도메인·화면 모델, 실행 모드
+- [docs/remote-access-design.html](docs/remote-access-design.html) — 원격 조회 설계
 - [docs/architecture-review.html](docs/architecture-review.html) — 헥사고날 아키텍처 전체 리뷰
 - [Claude 조회 정책](docs/claude-provider.md) — 캐시 우선 조회, 자격증명, 429 대응
 - [Codex app-server 연동](docs/codex-provider.md) — app-server 프로토콜, 응답 처리

@@ -1,0 +1,11 @@
+name = "agentmeter"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "agentmeter"
+# `wrangler d1 create agentmeter` prints this id.
+database_id = "REPLACE_WITH_DATABASE_ID"

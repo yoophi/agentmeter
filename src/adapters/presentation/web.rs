@@ -79,6 +79,16 @@ pub(crate) struct Marker {
     pub kind: &'static str,
 }
 
+impl Dashboard {
+    /// 응답의 대부분은 차트 좌표라서, 주기적으로 보내는 원격 전송에서는 뺀다.
+    pub(crate) fn without_charts(mut self) -> Self {
+        for meter in self.panes.iter_mut().flat_map(|pane| &mut pane.meters) {
+            meter.chart = Chart::default();
+        }
+        self
+    }
+}
+
 pub(crate) fn project(
     state: &WatchState,
     timezone: &str,
@@ -356,6 +366,11 @@ mod tests {
         assert_eq!(dashboard.panes.len(), 2);
         assert_eq!(dashboard.panes[0].meters[0].used_percent, 42.0);
         assert_eq!(dashboard.panes[1].display, "Codex");
+
+        assert!(!dashboard.panes[0].meters[0].chart.markers.is_empty());
+        let light = dashboard.without_charts();
+        assert!(light.panes[0].meters[0].chart.markers.is_empty());
+        assert_eq!(light.panes[0].meters[0].used_percent, 42.0);
 
         let single = WatchState::new(vec![agent("claude")]);
         assert_eq!(

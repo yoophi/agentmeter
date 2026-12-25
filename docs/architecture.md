@@ -27,6 +27,7 @@ flowchart LR
 - `src/adapters/outbound/claude/` — Claude 캐시, 자격증명, HTTP 어댑터
 - `src/adapters/outbound/codex/` — Codex app-server JSONL 어댑터
 - `src/adapters/outbound/config.rs` — TOML 설정 저장소
+- `src/adapters/outbound/relay.rs` — `[relay]` 설정이 있을 때 최신 화면을 원격 Worker로 보내는 HTTP 어댑터
 - `src/adapters/outbound/history.rs` — SQLite 히스토리 저장소와 구형 JSON import
 - `src/adapters/presentation/` — 화면 모델 투영, plain·TUI·JSON 출력
 - `src/bootstrap.rs` — 구체 어댑터를 포트에 연결하는 유일한 composition root
@@ -210,6 +211,7 @@ JSON을 2초마다 읽어 bar chart와 SVG area chart를 갱신하며, 실제 pr
 
 ## 관련 문서
 
+- [원격 조회 설계](remote-access-design.html)
 - [아키텍처 리뷰](architecture-review.html)
 - [Claude 조회 정책](claude-provider.md)
 - [Codex app-server 연동](codex-provider.md)

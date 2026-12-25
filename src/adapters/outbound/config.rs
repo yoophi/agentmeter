@@ -30,6 +30,24 @@ struct StoredSettings {
     agents: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     codex_accounts: Vec<CodexAccount>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    relay: Option<Relay>,
+}
+
+/// `web` 이 최신값을 보낼 원격 주소. 없으면 아무것도 보내지 않는다.
+///
+/// ```toml
+/// [relay]
+/// name = "home"
+/// url = "https://agentmeter.example.workers.dev"
+/// token = "..."
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Relay {
+    /// 여러 컴퓨터가 한 relay 를 쓸 때 서로 덮어쓰지 않게 하는 이름.
+    pub name: String,
+    pub url: String,
+    pub token: String,
 }
 
 /// `CODEX_HOME` 이 다른 Codex 계정. 계정마다 provider 가 하나 생긴다.
@@ -68,6 +86,11 @@ impl FileSettingsRepository {
             .map(|s| s.codex_accounts)
             .unwrap_or_default())
     }
+
+    /// 설정 파일의 `[relay]`.
+    pub(crate) fn relay(&self) -> Result<Option<Relay>> {
+        Ok(read_stored(&self.path()?)?.and_then(|s| s.relay))
+    }
 }
 
 fn read_stored(path: &std::path::Path) -> Result<Option<StoredSettings>> {
@@ -83,19 +106,39 @@ fn read_stored(path: &std::path::Path) -> Result<Option<StoredSettings>> {
         .with_context(|| format!("could not read {}", path.display()))
 }
 
+fn is_valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
 fn parse_stored(raw: &str) -> Result<StoredSettings> {
     let stored: StoredSettings = toml::from_str(raw).context("could not parse the TOML")?;
     for account in &stored.codex_accounts {
-        let valid = !account.name.is_empty()
-            && account
-                .name
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-        if !valid {
+        if !is_valid_name(&account.name) {
             anyhow::bail!(
                 "codex_accounts name {:?} must use only a-z, 0-9 and -",
                 account.name
             );
+        }
+    }
+    if let Some(relay) = &stored.relay {
+        if !is_valid_name(&relay.name) || relay.name.len() > 32 {
+            anyhow::bail!(
+                "relay name {:?} must be 1 to 32 characters of a-z, 0-9 and -",
+                relay.name
+            );
+        }
+        // 평문 HTTP 로는 토큰이 새므로 로컬 개발 서버만 예외로 둔다
+        let secure = ["https://", "http://127.0.0.1:", "http://localhost:"]
+            .iter()
+            .any(|prefix| relay.url.starts_with(prefix));
+        if !secure {
+            anyhow::bail!("relay url must start with https://");
+        }
+        if relay.token.is_empty() {
+            anyhow::bail!("relay token is empty");
         }
     }
     Ok(stored)
@@ -181,6 +224,32 @@ mod tests {
         let again = parse_stored(&toml::to_string_pretty(&stored).unwrap()).unwrap();
         assert_eq!(again.codex_accounts, stored.codex_accounts);
         assert_eq!(again.agents.unwrap().len(), 2);
+    }
+
+    #[test]
+    fn saving_agents_keeps_the_relay() {
+        let mut stored = parse_stored(
+            "agents = [\"codex\"]\n[relay]\nname = \"home\"\nurl = \"https://a.example\"\ntoken = \"t\"\n",
+        )
+        .unwrap();
+        stored.agents = Some(vec!["claude".into()]);
+        let again = parse_stored(&toml::to_string_pretty(&stored).unwrap()).unwrap();
+        assert!(again.relay.is_some());
+        assert_eq!(again.relay, stored.relay);
+    }
+
+    #[test]
+    fn rejects_a_relay_with_a_bad_name_or_an_exposed_token() {
+        for (name, url, token, accepted) in [
+            ("home", "https://a.example", "t", true),
+            ("home", "http://a.example", "t", false),
+            ("home", "https://a.example", "", false),
+            ("../home", "https://a.example", "t", false),
+            ("", "https://a.example", "t", false),
+        ] {
+            let raw = format!("[relay]\nname = \"{name}\"\nurl = \"{url}\"\ntoken = \"{token}\"\n");
+            assert_eq!(parse_stored(&raw).is_ok(), accepted, "{raw}");
+        }
     }
 
     #[test]
