@@ -281,14 +281,20 @@
       const quotaSummary = node.querySelector('.quota-summary');
       quotaSummary.textContent = meter.quota_summary || '';
       quotaSummary.hidden = !meter.quota_summary;
-      chart(node.querySelector('svg'), meter);
+      if (latest.received_at) node.querySelector('.chart-wrap').remove();
+      else chart(node.querySelector('svg'), meter);
       return node;
+    }
+
+    // received_at is set only by the remote relay, which serves the last pushed snapshot.
+    function minutesSince(at) {
+      return Math.max(0, Math.floor((Date.now() - new Date(at).getTime()) / 60000));
     }
 
     function render(data) {
       latest = data;
       const generatedAt = new Date(data.generated_at).getTime();
-      if (Number.isFinite(generatedAt)) serverClockOffset = generatedAt - Date.now();
+      if (!data.received_at && Number.isFinite(generatedAt)) serverClockOffset = generatedAt - Date.now();
       panes.replaceChildren();
       panes.dataset.paneCount = Math.min(data.panes.length || 1, 3);
       for (const pane of data.panes) {
@@ -331,12 +337,21 @@
       document.querySelector('#subtitle').textContent = `usage windows · ${data.timezone}`;
       document.querySelector('#updated').textContent = `Rendered ${new Date(data.generated_at).toLocaleTimeString()}${data.next_refresh_at ? ` · next ${new Date(data.next_refresh_at).toLocaleTimeString()}` : ''}`;
       refreshButton.disabled = data.refreshing; liveButton.disabled = data.refreshing;
+      if (data.received_at) {
+        refreshButton.hidden = true; liveButton.hidden = true;
+        statusDot.className = `status-dot${minutesSince(data.received_at) >= 5 ? ' offline' : ''}`;
+        statusText.textContent = data.sources.map(source => {
+          const minutes = minutesSince(source.received_at);
+          const age = minutes < 1 ? 'just now' : minutes < 60 ? `${minutes}m ago` : `${Math.floor(minutes / 60)}h ago`;
+          return `${source.name} ${age}`;
+        }).join(' · ');
+      }
       tickCountdowns();
     }
 
     async function load() {
       try {
-        const response = await fetch('/api/dashboard', { cache: 'no-store' });
+        const response = await fetch('/api/dashboard', { cache: 'no-store', signal: AbortSignal.timeout(20000) });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         render(await response.json());
       } catch (error) {
@@ -352,7 +367,11 @@
     refreshButton.addEventListener('click', () => refresh(false));
     liveButton.addEventListener('click', () => refresh(true));
     chromeToggle.addEventListener('click', toggleChrome);
-    load(); setInterval(load, 2000); setInterval(tickCountdowns, 1000);
+    async function poll() {
+      await load();
+      setTimeout(poll, latest?.received_at ? 30000 : 2000);
+    }
+    poll(); setInterval(tickCountdowns, 1000);
   </script>
 </body>
 </html>

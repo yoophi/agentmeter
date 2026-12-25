@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>agentmeter 원격 조회 설계</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&display=swap" rel="stylesheet">
+<style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ── Tokens ─────────────────────────────────────────────────── */
+    :root {
+      --color-paper:       #f5f5f5;
+      --color-paper-2:     #ececec;
+      --color-ink:         #2d3142;
+      --color-muted:       #4f5d75;
+      --color-soft:        #5a6580;
+      --color-rule:        rgba(45,49,66,0.12);
+      --color-rule-solid:  rgba(79,93,117,0.25);
+      --color-accent:      #bf4520;
+      --color-accent-tint: rgba(191,69,32,0.08);
+      --color-link:        #2e5aa8;
+      --font-sans:   'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', system-ui, sans-serif;
+      --font-serif:  'Instrument Serif', 'Noto Serif', 'Noto Serif KR', 'Times New Roman', serif;
+      --font-mono:   'Geist Mono', ui-monospace, Menlo, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      min-height: 100vh;
+      padding: 3rem 2rem;
+      color: var(--color-ink);
+    }
+
+    .container { max-width: 1200px; margin: 0 auto; }
+
+    /* ── Header ─────────────────────────────────────────────────── */
+    .header { margin-bottom: 2.5rem; }
+
+    .header-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.75rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.75rem, 3vw + 1rem, 2.5rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      color: var(--color-ink);
+      margin-bottom: 0.5rem;
+    }
+
+    .subtitle {
+      font-family: var(--font-sans);
+      font-size: 1rem;
+      line-height: 1.55;
+      color: var(--color-muted);
+      max-width: 52ch;
+    }
+
+    /* ── Diagram container ────────────────────────────────────────── */
+    /* Default: clean, borderless — diagram sits directly on the page paper.
+       For the framed/boxed variant, uncomment the background/border/padding below. */
+    .diagram-container {
+      background: transparent;
+      border: none;
+      padding: 0;
+      overflow-x: auto;
+      /* background: var(--color-paper-2); */
+      /* border: 1px solid var(--color-rule); */
+      /* border-radius: 8px; */
+      /* padding: 1.5rem; */
+    }
+
+    svg { width: 100%;  display: block; }  /* == viewBox width: never scale the type ramp down */
+    /* Paper has no scrollbar, so the local scroller would clip instead of
+       scroll. Let the diagram scale down to the sheet: smaller but whole
+       beats sharp but cut off. Must come after the svg rule above - a media
+       query adds no specificity, so a later plain rule would win. */
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0 !important; }
+    }
+
+    section { margin-top: 3rem; } h2 { font-size: 1.25rem; font-weight: 600; margin-bottom: 1rem; }
+section p { max-width: 72ch; line-height: 1.7; margin: 1rem 0; } a { color: var(--color-link); }
+code { font-family: var(--font-mono); font-size: 0.875em; } .scroll { overflow-x: auto; }
+table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 0.9375rem; line-height: 1.6; }
+th, td { text-align: left; vertical-align: top; padding: 0.625rem 1rem 0.625rem 0; border-bottom: 1px solid var(--color-rule); }
+thead th { color: var(--color-muted); font-weight: 500; } tbody th { font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="container">
+<div class="header"><h1>agentmeter 원격 조회 설계</h1><p class="subtitle">Mac이 사용량을 Cloudflare Worker로 보내고, 폰은 어느 네트워크에서든 브라우저로 마지막 값을 봅니다.</p></div>
+
+<section><h2>구성</h2><p>사용량 조회는 각 Mac의 agentmeter만 합니다. Worker는 Mac이 보낸 마지막 값을 이름별로 보관했다가 보여줄 뿐이라 제공자 토큰이 필요 없고, 폰에서 자주 열어도 제공자 조회 횟수는 그대로입니다.</p><div class="diagram-container"><svg style="min-width:1080px" viewBox="0 0 1080 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="remote-access-map-title remote-access-map-desc"><title id="remote-access-map-title">원격 조회 구성</title><desc id="remote-access-map-desc">집과 회사 Mac의 agentmeter가 각자 서비스 제공자를 조회해 결과를 Cloudflare Worker로 보내면, 폰이 Worker에서 두 Mac의 마지막 값을 함께 읽는다.</desc><defs><marker id="remote-access-map-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker><marker id="remote-access-map-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker><marker id="remote-access-map-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker></defs><rect width="100%" height="100%" fill="#f5f5f5"/>
+<rect x="240" y="64" width="224" height="280" rx="8" fill="transparent" stroke="rgba(45,49,66,0.18)" stroke-width="1" stroke-dasharray="6,4"/>
+<text x="256" y="88" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="start">Mac</text>
+<rect x="560" y="64" width="224" height="280" rx="8" fill="transparent" stroke="rgba(45,49,66,0.18)" stroke-width="1" stroke-dasharray="6,4"/>
+<text x="576" y="88" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="start">Cloudflare 무료 플랜</text>
+<line x1="264" y1="146" x2="168" y2="146" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#remote-access-map-arrow-link)"/>
+<rect x="188" y="124" width="32" height="16" rx="2" fill="#f5f5f5"/>
+<text x="204" y="136" fill="#2e5aa8" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">조회</text>
+<line x1="264" y1="286" x2="168" y2="286" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#remote-access-map-arrow-link)"/>
+<rect x="188" y="264" width="32" height="16" rx="2" fill="#f5f5f5"/>
+<text x="204" y="276" fill="#2e5aa8" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">조회</text>
+<line x1="440" y1="136" x2="584" y2="136" stroke="#bf4520" stroke-width="1.2" marker-end="url(#remote-access-map-arrow-accent)"/>
+<rect x="480" y="114" width="64" height="16" rx="2" fill="#f5f5f5"/>
+<text x="512" y="126" fill="#bf4520" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">PUT 60초</text>
+<path d="M440,286 H496 Q504,286 504,278 V164 Q504,156 512,156 H584" fill="none" stroke="#bf4520" stroke-width="1.2" marker-end="url(#remote-access-map-arrow-accent)"/>
+<rect x="512" y="212" width="64" height="16" rx="2" fill="#f5f5f5"/>
+<text x="544.0" y="224" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">PUT 60초</text>
+<line x1="896" y1="146" x2="760" y2="146" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#remote-access-map-arrow-link)"/>
+<rect x="808" y="124" width="64" height="16" rx="2" fill="#f5f5f5"/>
+<text x="840" y="136" fill="#2e5aa8" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">GET 30초</text>
+<line x1="672" y1="176" x2="672" y2="256" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#remote-access-map-arrow)"/>
+<rect x="680" y="208" width="64" height="16" rx="2" fill="#f5f5f5"/>
+<text x="712.0" y="220" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">저장·조회</text>
+<rect x="24" y="116" width="144" height="200" rx="6" fill="#f5f5f5"/>
+<rect x="24" y="116" width="144" height="200" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+<text x="96.0" y="214.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">서비스 제공자</text>
+<text x="96.0" y="232.0" fill="#4f5d75" font-size="9" font-weight="400" font-family="'Geist Mono', monospace" text-anchor="middle">Claude Codex GLM Kiro</text>
+<rect x="264" y="116" width="176" height="60" rx="6" fill="#f5f5f5"/>
+<rect x="264" y="116" width="176" height="60" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="352.0" y="144.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">집 agentmeter</text>
+<text x="352.0" y="162.0" fill="#4f5d75" font-size="9" font-weight="400" font-family="'Geist Mono', monospace" text-anchor="middle">name = home</text>
+<rect x="264" y="256" width="176" height="60" rx="6" fill="#f5f5f5"/>
+<rect x="264" y="256" width="176" height="60" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="352.0" y="284.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">회사 agentmeter</text>
+<text x="352.0" y="302.0" fill="#4f5d75" font-size="9" font-weight="400" font-family="'Geist Mono', monospace" text-anchor="middle">name = work</text>
+<rect x="584" y="116" width="176" height="60" rx="6" fill="#f5f5f5"/>
+<rect x="584" y="116" width="176" height="60" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="672.0" y="144.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">Worker</text>
+<text x="672.0" y="162.0" fill="#4f5d75" font-size="9" font-weight="400" font-family="'Geist Mono', monospace" text-anchor="middle">worker.mjs</text>
+<rect x="584" y="256" width="176" height="60" rx="6" fill="#f5f5f5"/>
+<rect x="584" y="256" width="176" height="60" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+<text x="672.0" y="284.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">D1 최신값</text>
+<text x="672.0" y="302.0" fill="#4f5d75" font-size="9" font-weight="400" font-family="'Geist Mono', monospace" text-anchor="middle">latest: 1 row per Mac</text>
+<rect x="896" y="116" width="160" height="60" rx="6" fill="#f5f5f5"/>
+<rect x="896" y="116" width="160" height="60" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+<text x="976.0" y="144.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">폰 브라우저</text>
+<text x="976.0" y="162.0" fill="#4f5d75" font-size="9" font-weight="400" font-family="'Geist Mono', monospace" text-anchor="middle">Safari / Chrome</text>
+<text x="672" y="372" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">서비스 제공자에게는 요청하지 않음</text>
+<line x1="24" y1="396" x2="1056" y2="396" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+<line x1="24" y1="416" x2="52" y2="416" stroke="#bf4520" stroke-width="1.2" marker-end="url(#remote-access-map-arrow-accent)"/>
+<text x="64" y="420" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="start">최신값 전송</text>
+<line x1="171.2" y1="416" x2="199.2" y2="416" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#remote-access-map-arrow-link)"/>
+<text x="211.2" y="420" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="start">HTTPS 요청</text>
+<line x1="318.4" y1="416" x2="346.4" y2="416" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#remote-access-map-arrow)"/>
+<text x="358.4" y="420" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="start">내부 연결</text>
+</svg></div><p>집과 회사 Mac은 같은 Worker 주소와 토큰을 쓰고 <code>name</code>만 다르게 둡니다. 폰에서는 <code>Claude Code · home</code>, <code>Codex · work</code>처럼 한 화면에 나뉘어 보입니다. 이름이 같으면 서로 덮어씁니다.</p></section>
+<section><h2>전송과 조회</h2><div class="diagram-container"><svg style="min-width:1080px" viewBox="0 0 1080 596" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="remote-access-flow-title remote-access-flow-desc"><title id="remote-access-flow-title">전송과 조회 순서</title><desc id="remote-access-flow-desc">Mac은 60초마다 최신값을 보내고, 폰은 그와 상관없이 D1에 남은 마지막 값을 받는다.</desc><defs><marker id="remote-access-flow-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker><marker id="remote-access-flow-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker><marker id="remote-access-flow-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker></defs><rect width="100%" height="100%" fill="#f5f5f5"/>
+<line x1="108" y1="76" x2="108" y2="528" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="324" y1="76" x2="324" y2="528" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="540" y1="76" x2="540" y2="528" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="756" y1="76" x2="756" y2="528" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="972" y1="76" x2="972" y2="528" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+<rect x="36" y="100" width="792" height="248" rx="4" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+<rect x="36" y="100" width="40" height="16" rx="2" fill="#f5f5f5" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+<text x="56" y="112" fill="#4f5d75" font-size="8" font-weight="500" font-family="'Geist Mono', monospace" text-anchor="middle">LOOP</text>
+<rect x="84" y="108" width="208" height="20" rx="2" fill="#f5f5f5"/>
+<text x="88" y="122" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="start">Mac마다 깨어 있는 동안 60초마다</text>
+<rect x="320" y="164" width="8" height="172" fill="#f5f5f5"/>
+<rect x="320" y="164" width="8" height="172" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+<rect x="536" y="248" width="8" height="88" fill="#f5f5f5"/>
+<rect x="536" y="248" width="8" height="88" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+<rect x="536" y="388" width="8" height="124" fill="#f5f5f5"/>
+<rect x="536" y="388" width="8" height="124" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+<line x1="320" y1="172" x2="108" y2="172" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#remote-access-flow-arrow)"/>
+<rect x="178" y="150" width="76" height="16" rx="2" fill="#f5f5f5"/>
+<text x="216.0" y="162" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">사용량 조회</text>
+<line x1="108" y1="212" x2="320" y2="212" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#remote-access-flow-arrow)"/>
+<rect x="194" y="190" width="44" height="16" rx="2" fill="#f5f5f5"/>
+<text x="216.0" y="202" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">사용량</text>
+<line x1="328" y1="256" x2="536" y2="256" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#remote-access-flow-arrow)"/>
+<rect x="370" y="234" width="124" height="16" rx="2" fill="#f5f5f5"/>
+<text x="432.0" y="246" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">PUT 차트 뺀 최신값</text>
+<line x1="544" y1="292" x2="756" y2="292" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#remote-access-flow-arrow)"/>
+<rect x="594" y="270" width="108" height="16" rx="2" fill="#f5f5f5"/>
+<text x="648.0" y="282" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">자기 행 덮어쓰기</text>
+<line x1="536" y1="328" x2="328" y2="328" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#remote-access-flow-arrow)"/>
+<rect x="416" y="306" width="32" height="16" rx="2" fill="#f5f5f5"/>
+<text x="432.0" y="318" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">204</text>
+<rect x="36" y="372" width="124" height="20" rx="2" fill="#f5f5f5"/>
+<text x="40" y="386" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="start">폰에서 화면을 열 때</text>
+<line x1="972" y1="396" x2="544" y2="396" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#remote-access-flow-arrow)"/>
+<rect x="826" y="374" width="76" height="16" rx="2" fill="#f5f5f5"/>
+<text x="864" y="386" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">GET 최신값</text>
+<line x1="544" y1="432" x2="756" y2="432" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#remote-access-flow-arrow)"/>
+<rect x="632" y="410" width="32" height="16" rx="2" fill="#f5f5f5"/>
+<text x="648.0" y="422" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">읽기</text>
+<line x1="756" y1="468" x2="544" y2="468" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#remote-access-flow-arrow)"/>
+<rect x="622" y="446" width="52" height="16" rx="2" fill="#f5f5f5"/>
+<text x="648.0" y="458" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">모든 행</text>
+<line x1="544" y1="504" x2="972" y2="504" stroke="#bf4520" stroke-width="1.2" marker-end="url(#remote-access-flow-arrow-accent)"/>
+<rect x="812" y="482" width="104" height="16" rx="2" fill="#f5f5f5"/>
+<text x="864" y="494" fill="#bf4520" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">Mac별 마지막 값</text>
+<rect x="36" y="20" width="144" height="56" rx="6" fill="#f5f5f5"/>
+<rect x="36" y="20" width="144" height="56" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+<text x="108.0" y="46.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">서비스 제공자</text>
+<text x="108.0" y="64.0" fill="#4f5d75" font-size="9" font-weight="400" font-family="'Geist Mono', monospace" text-anchor="middle">usage API</text>
+<rect x="252" y="20" width="144" height="56" rx="6" fill="#f5f5f5"/>
+<rect x="252" y="20" width="144" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="324.0" y="46.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">agentmeter</text>
+<text x="324.0" y="64.0" fill="#4f5d75" font-size="9" font-weight="400" font-family="'Geist Mono', monospace" text-anchor="middle">home / work</text>
+<rect x="468" y="20" width="144" height="56" rx="6" fill="#f5f5f5"/>
+<rect x="468" y="20" width="144" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="540.0" y="46.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">Worker</text>
+<text x="540.0" y="64.0" fill="#4f5d75" font-size="9" font-weight="400" font-family="'Geist Mono', monospace" text-anchor="middle">Cloudflare</text>
+<rect x="684" y="20" width="144" height="56" rx="6" fill="#f5f5f5"/>
+<rect x="684" y="20" width="144" height="56" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+<text x="756.0" y="46.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">D1</text>
+<text x="756.0" y="64.0" fill="#4f5d75" font-size="9" font-weight="400" font-family="'Geist Mono', monospace" text-anchor="middle">latest</text>
+<rect x="900" y="20" width="144" height="56" rx="6" fill="#f5f5f5"/>
+<rect x="900" y="20" width="144" height="56" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+<text x="972.0" y="46.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">폰 브라우저</text>
+<text x="972.0" y="64.0" fill="#4f5d75" font-size="9" font-weight="400" font-family="'Geist Mono', monospace" text-anchor="middle">web.html</text>
+<line x1="24" y1="552" x2="1056" y2="552" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+<line x1="24" y1="572" x2="52" y2="572" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#remote-access-flow-arrow)"/>
+<text x="64" y="576" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="start">요청</text>
+<line x1="128" y1="572" x2="156" y2="572" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#remote-access-flow-arrow)"/>
+<text x="168" y="576" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="start">응답</text>
+<line x1="232" y1="572" x2="260" y2="572" stroke="#bf4520" stroke-width="1.2" marker-end="url(#remote-access-flow-arrow-accent)"/>
+<text x="272" y="576" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="start">폰이 받는 결과</text>
+</svg></div><p>Mac이 잠들거나 꺼지면 그 Mac의 전송만 멈춥니다. 폰에는 마지막 값이 남고, 위쪽에 <code>home just now · work 2h ago</code>처럼 Mac별로 받은 시각이 보입니다. 5분 안에 값을 보낸 Mac이 한 대도 없으면 상태 점이 빨간색으로 바뀝니다. 남은 시간은 폰의 시계로 셉니다.</p></section>
+<section><h2>이 방식을 고른 이유</h2><div class="scroll"><table><thead><tr><th scope="col">방식</th><th scope="col">Mac이 잠든 동안</th><th scope="col">폰 준비</th><th scope="col">고르지 않은 이유</th></tr></thead><tbody><tr><th scope="row">Cloudflare Worker + D1</th><td>마지막 값이 보임</td><td>브라우저만</td><td>선택</td></tr><tr><th scope="row">MQTT (EMQX Serverless)</th><td>마지막 값이 보임</td><td>브라우저</td><td>폰용 페이지를 올릴 곳과 MQTT 클라이언트 두 벌이 더 필요</td></tr><tr><th scope="row">Tailscale Serve</th><td>접속 불가</td><td>앱 설치와 로그인</td><td>Mac이 깨어 있을 때만 보임</td></tr><tr><th scope="row">Cloudflare Tunnel</th><td>접속 불가</td><td>브라우저만</td><td>등록한 도메인이 필요하고 Mac이 깨어 있을 때만 보임</td></tr></tbody></table></div><p>폰에서 Mac으로 새로고침 명령을 보내야 하면 MQTT를 다시 검토합니다.</p></section>
+<section><h2>Worker 요청</h2><div class="scroll"><table><thead><tr><th scope="col">요청</th><th scope="col">인증</th><th scope="col">결과</th></tr></thead><tbody><tr><th scope="row"><code>PUT /api/dashboard/{name}</code></th><td><code>Bearer WRITE_TOKEN</code></td><td>그 이름의 행을 덮어쓰고 204. 256KB를 넘으면 413, 대시보드 형식이 아니면 400</td></tr><tr><th scope="row"><code>GET /api/dashboard</code></th><td>Basic <code>agentmeter:READ_PASSWORD</code></td><td>모든 Mac의 마지막 값을 합치고 <code>received_at</code>과 <code>sources</code>를 붙여 반환. 받은 값이 없으면 404</td></tr><tr><th scope="row"><code>GET /</code></th><td>Basic <code>agentmeter:READ_PASSWORD</code></td><td>로컬 대시보드와 같은 <code>web.html</code></td></tr></tbody></table></div><p>읽기와 쓰기 비밀값은 서로 대신 쓸 수 없습니다. 비밀값을 등록하지 않은 Worker는 모든 요청을 401로 막습니다. 전송 내용은 사용률, 리셋 시각, 계정 표시 이름, 오류 문구입니다.</p></section>
+<section><h2>무료 한도</h2><div class="scroll"><table><thead><tr><th scope="col">하루 사용량</th><th scope="col">계산</th><th scope="col">예상</th><th scope="col">한도</th><th scope="col">비율</th></tr></thead><tbody><tr><th scope="row">Worker 요청</th><td>Mac 2대 2,880 + 폰 1대 2,880</td><td>5,760건</td><td>100,000건</td><td>5.8%</td></tr><tr><th scope="row">D1 쓰기</th><td>Mac 2대가 60초마다 1행씩</td><td>2,880행</td><td>100,000행</td><td>2.9%</td></tr><tr><th scope="row">D1 읽기</th><td>30초마다 2행</td><td>5,760행</td><td>5,000,000행</td><td>0.2% 미만</td></tr></tbody></table></div><p>Mac 2대와 폰 1대를 24시간 켜 둔 경우입니다. 차트 좌표를 넣으면 응답이 800KB라 Mac 한 대가 하루 1.15GB를 보내게 됩니다. 그래서 차트는 전송하지 않습니다. 한도는 Cloudflare 요금 문서(<code>developers.cloudflare.com/workers/platform/pricing</code>)에서 2026년 12월 25일에 확인했습니다.</p></section>
+<section><h2>바뀐 곳</h2><div class="scroll"><table><thead><tr><th scope="col">파일</th><th scope="col">역할</th></tr></thead><tbody><tr><th scope="row"><code>src/adapters/outbound/config.rs</code></th><td><code>[relay]</code> 설정. HTTPS 주소만 허용하고(로컬 개발 서버 제외) <code>config set</code> 뒤에도 유지</td></tr><tr><th scope="row"><code>src/adapters/outbound/relay.rs</code></th><td>Worker로 PUT</td></tr><tr><th scope="row"><code>src/adapters/inbound/runner.rs</code></th><td><code>web</code> 실행 중 60초마다 전송. 첫 조회가 끝나기 전에는 보내지 않음</td></tr><tr><th scope="row"><code>src/adapters/presentation/web.html</code></th><td><code>received_at</code>이 있으면 원격 화면으로 표시: 30초 주기, 새로고침 버튼과 차트 숨김</td></tr><tr><th scope="row"><code>integrations/cloudflare/</code></th><td>Worker, D1 테이블, 테스트, 설치 안내</td></tr></tbody></table></div></section>
+<section><h2>이번에 넣지 않은 것</h2><p>두 Mac의 사용량 합산, 사용량 알림, 폰 전용 앱, 원격 차트, 폰에서 새로고침.</p></section>
+</div>
+</body>
+</html>

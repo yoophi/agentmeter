@@ -85,3 +85,6 @@ Claude HTTP 요청이 처음부터 실패하더라도 마지막 실측값과 are
 기본 설정은 loopback IPv4라 같은 컴퓨터에서만 접근할 수 있습니다. 다른 기기에서는
 SSH 터널을 권장하며, 신뢰할 수 있는 LAN에서는 명시적으로 `--host 0.0.0.0`을 사용할 수
 있습니다. 원격 공개용 인증·TLS 서버는 아닙니다.
+
+외부 네트워크에서는 이 서버를 열지 않고 최신값만 Cloudflare Worker로 보냅니다.
+[원격 조회 설계](remote-access-design.html)를 보세요.

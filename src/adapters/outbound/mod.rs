@@ -6,3 +6,4 @@ pub(crate) mod config;
 pub(crate) mod glm;
 pub(crate) mod history;
 pub(crate) mod kiro;
+pub(crate) mod relay;
