@@ -9,9 +9,14 @@ async function digest(value) {
   return [...new Uint8Array(bytes)].join();
 }
 
-async function authorized(request, secret, expected) {
-  if (!secret) return false; // An unset secret must never open the door.
-  return await digest(request.headers.get('Authorization') ?? '') === await digest(expected);
+async function authorized(given, secret) {
+  if (!secret || !given) return false; // An unset secret must never open the door.
+  return await digest(given) === await digest(secret);
+}
+
+// Phones capitalize the user name and paste passwords with a trailing newline, so only the trimmed password counts.
+function basicPassword(header) {
+  try { return atob(header.replace(/^Basic /i, '')).match(/^[^:]*:(.*)$/s)?.[1].trim(); } catch { return undefined; }
 }
 
 function isDashboard(body) {
@@ -32,10 +37,11 @@ function merge(rows) {
 
 export async function handle(request, env, page) {
   const { pathname } = new URL(request.url);
+  const header = request.headers.get('Authorization') ?? '';
 
   const name = pathname.match(/^\/api\/dashboard\/([a-z0-9-]{1,32})$/)?.[1];
   if (request.method === 'PUT' && name) {
-    if (!await authorized(request, env.WRITE_TOKEN, `Bearer ${env.WRITE_TOKEN}`)) return text(401, 'unauthorized');
+    if (!await authorized(header.match(/^Bearer (.+)$/)?.[1], env.WRITE_TOKEN)) return text(401, 'unauthorized');
     const body = await request.text();
     if (body.length > MAX_BODY) return text(413, 'too large');
     if (!isDashboard(body)) return text(400, 'not a dashboard');
@@ -45,7 +51,7 @@ export async function handle(request, env, page) {
     return text(204, null);
   }
 
-  if (!await authorized(request, env.READ_PASSWORD, `Basic ${btoa(`agentmeter:${env.READ_PASSWORD}`)}`)) {
+  if (!await authorized(basicPassword(header), env.READ_PASSWORD)) {
     return text(401, 'unauthorized', { 'WWW-Authenticate': 'Basic realm="agentmeter"' });
   }
   if (request.method !== 'GET') return text(405, 'method not allowed');

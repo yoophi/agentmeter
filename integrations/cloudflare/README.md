@@ -37,7 +37,7 @@ token = "<WRITE_TOKEN>"
 이름이 같으면 서로 덮어쓰니 꼭 다르게 정하세요. 폰에서는 `Claude Code · home`, `Codex · work`처럼 나뉘어 보입니다.
 회사 Mac은 사내 정책에서 사용량 정보를 개인 Cloudflare 계정으로 보내도 되는지 먼저 확인하세요.
 
-폰 브라우저로 같은 주소를 열고 사용자 이름 `agentmeter`와 `READ_PASSWORD`로 로그인합니다.
+폰 브라우저로 같은 주소를 열고 `READ_PASSWORD`로 로그인합니다. 사용자 이름은 아무 값이나 됩니다.
 
 ## 값이 올라오지 않을 때
 
