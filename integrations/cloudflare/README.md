@@ -33,11 +33,41 @@ url = "https://agentmeter.<계정>.workers.dev"
 token = "<WRITE_TOKEN>"
 ```
 
-회사 Mac에는 `name = "work"`처럼 이름만 바꾸고 같은 `url`과 `token`을 넣습니다. Cloudflare 설정은 한 번이면 됩니다.
-이름이 같으면 서로 덮어쓰니 꼭 다르게 정하세요. 폰에서는 `Claude Code · home`, `Codex · work`처럼 나뉘어 보입니다.
-회사 Mac은 사내 정책에서 사용량 정보를 개인 Cloudflare 계정으로 보내도 되는지 먼저 확인하세요.
-
 폰 브라우저로 같은 주소를 열고 `READ_PASSWORD`로 로그인합니다. 사용자 이름은 아무 값이나 됩니다.
+
+Chrome에 Gopass Bridge가 있으면 기본 로그인 창 대신 Gopass 창이 뜹니다. 비밀번호를 gopass에 저장해 쓰거나,
+확장 프로그램 옵션에서 **Provide credentials for basic auth requests**를 끄세요. 이 옵션은 모든 사이트에 적용됩니다.
+
+## 다른 Mac 추가하기
+
+Cloudflare 설정은 다시 하지 않습니다. 같은 `url`과 `token`을 쓰고 `name`만 바꿉니다.
+회사 Mac이라면 사용량 정보를 개인 Cloudflare 계정으로 보내도 되는지 사내 정책을 먼저 확인하세요.
+
+1. 추가할 Mac에서 agentmeter를 `2026.12.1` 이상으로 업데이트합니다.
+
+   ```sh
+   brew update && brew upgrade yoophi/tap/agentmeter
+   agentmeter --version
+   ```
+
+2. 이미 설정한 Mac에서 `[relay]` 부분을 복사합니다. 토큰이 들어 있으니 메신저 대신 AirDrop이나 암호 관리 앱으로 옮기세요.
+
+   ```sh
+   grep -A3 '^\[relay\]' ~/.config/agentmeter/config.toml | pbcopy
+   ```
+
+3. 추가할 Mac에서 이름을 바꿔 붙여넣습니다. 한 번만 실행하세요.
+
+   ```sh
+   mkdir -p ~/.config/agentmeter
+   (echo; pbpaste | sed 's/^name = .*/name = "work"/') >> ~/.config/agentmeter/config.toml
+   chmod 600 ~/.config/agentmeter/config.toml
+   ```
+
+4. 실행 중인 agentmeter를 `q`로 끄고 `agentmeter web`을 다시 실행합니다.
+
+1~2분 안에 폰 화면 위쪽에 새 이름이 나타나고, 창은 `Claude Code · home`, `Codex · work`처럼 나뉘어 보입니다.
+이름이 같으면 서로 덮어쓰니 꼭 다르게 정하세요.
 
 ## 값이 올라오지 않을 때
 
